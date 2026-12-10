@@ -1,0 +1,55 @@
+name: Build unsigned iOS IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+
+jobs:
+  build:
+    # macos-14 was retired by GitHub Actions in October 2026.
+    # macos-15-intel is the current x86_64 macOS image.
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build unsigned app
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project MultiLapTimer.xcodeproj \
+            -scheme MultiLapTimer \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package unsigned IPA
+        run: |
+          set -euo pipefail
+          rm -rf build/Payload
+          mkdir -p build/Payload
+          cp -R "build/Build/Products/Release-iphoneos/MultiLapTimer.app" build/Payload/
+          cd build
+          zip -qry MultiLapTimer-unsigned.ipa Payload
+          ls -lh MultiLapTimer-unsigned.ipa
+
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: MultiLapTimer-unsigned-ipa
+          path: build/MultiLapTimer-unsigned.ipa
+          if-no-files-found: error
